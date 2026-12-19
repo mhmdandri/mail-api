@@ -104,6 +104,21 @@ func TestPayloadValidation(t *testing.T) {
 			payload:    `{"to": "recipient@example.com", "subject": "Hello"}`,
 			expectCode: http.StatusBadRequest,
 		},
+		{
+			name:       "Invalid 'from_email' format",
+			payload:    `{"to": "recipient@example.com", "subject": "Hello", "text": "World", "from_email": "not-an-email"}`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "Invalid 'from_email' with display name",
+			payload:    `{"to": "recipient@example.com", "subject": "Hello", "text": "World", "from_email": "Name <no-reply@mohaproject.tech>"}`,
+			expectCode: http.StatusBadRequest,
+		},
+		{
+			name:       "Invalid 'from_name' with CRLF",
+			payload:    `{"to": "recipient@example.com", "subject": "Hello", "text": "World", "from_name": "Bad\r\nHeader"}`,
+			expectCode: http.StatusBadRequest,
+		},
 	}
 
 	for _, tt := range tests {

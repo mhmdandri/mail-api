@@ -20,6 +20,8 @@ type SendEmailRequest struct {
 	Subject     string   `json:"subject"`
 	Text        string   `json:"text,omitempty"`
 	HTML        string   `json:"html,omitempty"`
+	FromEmail   string   `json:"from_email,omitempty"`
+	FromName    string   `json:"from_name,omitempty"`
 	Attachments []string `json:"attachments,omitempty"`
 }
 
@@ -120,6 +122,8 @@ func (h *Handler) SendEmail(w http.ResponseWriter, r *http.Request) {
 	req.Subject = strings.TrimSpace(req.Subject)
 	req.Text = strings.TrimSpace(req.Text)
 	req.HTML = strings.TrimSpace(req.HTML)
+	req.FromEmail = strings.TrimSpace(req.FromEmail)
+	req.FromName = strings.TrimSpace(req.FromName)
 
 	if req.To == "" {
 		h.writeJSON(w, http.StatusBadRequest, Response{
@@ -134,6 +138,33 @@ func (h *Handler) SendEmail(w http.ResponseWriter, r *http.Request) {
 		h.writeJSON(w, http.StatusBadRequest, Response{
 			Status:  "error",
 			Message: "Format email 'to' tidak valid",
+		})
+		return
+	}
+
+	if req.FromEmail != "" {
+		if strings.ContainsAny(req.FromEmail, "\r\n") {
+			h.writeJSON(w, http.StatusBadRequest, Response{
+				Status:  "error",
+				Message: "Format email 'from_email' tidak valid",
+			})
+			return
+		}
+		parsedFrom, err := mail.ParseAddress(req.FromEmail)
+		if err != nil || parsedFrom.Address != req.FromEmail {
+			slog.Warn("Alamat email pengirim tidak valid", "from_email", req.FromEmail)
+			h.writeJSON(w, http.StatusBadRequest, Response{
+				Status:  "error",
+				Message: "Format email 'from_email' harus berupa alamat email murni yang valid",
+			})
+			return
+		}
+	}
+
+	if strings.ContainsAny(req.FromName, "\r\n") {
+		h.writeJSON(w, http.StatusBadRequest, Response{
+			Status:  "error",
+			Message: "Format 'from_name' tidak valid",
 		})
 		return
 	}
@@ -155,12 +186,14 @@ func (h *Handler) SendEmail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 3. Send email via SMTP
-	err := h.mailer.Send(req.To, req.Subject, req.Text, req.HTML, req.Attachments)
+	err := h.mailer.SendWithFrom(req.To, req.Subject, req.Text, req.HTML, req.FromEmail, req.FromName, req.Attachments)
 	duration := time.Since(start)
 
 	if err != nil {
 		slog.Error("Pengiriman email gagal",
 			"to", req.To,
+			"from_email", req.FromEmail,
+			"from_name", req.FromName,
 			"subject", req.Subject,
 			"duration_ms", duration.Milliseconds(),
 			"error", err.Error(),
@@ -174,6 +207,8 @@ func (h *Handler) SendEmail(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("Email berhasil dikirim",
 		"to", req.To,
+		"from_email", req.FromEmail,
+		"from_name", req.FromName,
 		"subject", req.Subject,
 		"duration_ms", duration.Milliseconds(),
 		"status", "success",
